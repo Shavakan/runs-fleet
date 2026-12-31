@@ -235,9 +235,11 @@ Environment=AGENT_TOOLSDIRECTORY=/opt/hostedtoolcache
 # `pipx install <tool>` launcher (poetry, black, …) is found — matching GitHub-hosted.
 # The PATH here is the service default with /opt/pipx/bin prepended; the agent passes
 # its environment through to run.sh, so job steps inherit it.
+# ~/.cargo/bin carries the baked Rust toolchain (rustup, cargo, rustfmt, clippy; see
+# provision-base.sh) and anything a job adds with `cargo install`.
 Environment=PIPX_HOME=/opt/pipx
 Environment=PIPX_BIN_DIR=/opt/pipx/bin
-Environment=PATH=/opt/pipx/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin
+Environment=PATH=/opt/pipx/bin:/home/ec2-user/.cargo/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin
 # actions/setup-dotnet hard-defaults its install root to root-owned /usr/share/dotnet,
 # which the job user cannot create; this is the only override it reads (and it must be
 # set before the action loads). The action puts the install on the job PATH itself, so
