@@ -445,6 +445,26 @@ for v in "${PYTHON_VERSIONS[@]}"; do
 done
 sudo chown -R ec2-user:ec2-user /opt/hostedtoolcache
 
+echo "==> Installing Rust (stable) + rustfmt, clippy"
+# Installed by rustup as ec2-user into the default ~/.cargo and ~/.rustup, not under
+# /opt: workflows hard-code ~/.cargo/registry in cache steps, and jobs need to write
+# both dirs (`cargo install`, `rustup toolchain install` from rust-toolchain.toml).
+# The runs-fleet-agent unit puts ~/.cargo/bin on the job PATH.
+RUSTUP_URL="https://static.rust-lang.org/rustup/dist/${ARCH}-unknown-linux-gnu"
+dl -o /tmp/rustup-init "${RUSTUP_URL}/rustup-init" \
+  || { echo "rustup-init download failed"; exit 1; }
+RUSTUP_SHA256=$(dl "${RUSTUP_URL}/rustup-init.sha256" | awk '{print $1}')
+[ -n "$RUSTUP_SHA256" ] || { echo "rustup-init checksum not found"; rm -f /tmp/rustup-init; exit 1; }
+echo "${RUSTUP_SHA256}  /tmp/rustup-init" | sha256sum -c \
+  || { echo "rustup-init checksum verification failed"; rm -f /tmp/rustup-init; exit 1; }
+chmod +x /tmp/rustup-init
+/tmp/rustup-init -y --no-modify-path --profile minimal --default-toolchain stable \
+  || { echo "Rust installation failed"; rm -f /tmp/rustup-init; exit 1; }
+rm -f /tmp/rustup-init
+CARGO_BIN="${HOME}/.cargo/bin"
+"${CARGO_BIN}/rustup" component add rustfmt clippy \
+  || { echo "rustfmt/clippy installation failed"; exit 1; }
+
 echo "==> Installing Ruby (3.2, 3.4) + bundler"
 # AL2023 namespaces Ruby: ruby3.2/ruby3.4 install /usr/bin/ruby<ver> plus versioned
 # companions /usr/bin/ruby<ver>-gem, -bundle, -bundler (unversioned ruby/gem/bundle
@@ -882,6 +902,7 @@ echo "    - Python: $(python --version 2>&1) (default); versions ${PYTHON_VERSIO
 echo "    - pipx: $(pipx --version 2>&1)"
 echo "    - .NET install dir: /opt/dotnet (setup-dotnet installs here; nothing pre-baked)"
 echo "    - Ruby: $(ruby --version 2>&1) (default); versions ${RUBY_VERSIONS[*]} in tool cache"
+echo "    - Rust: $("${CARGO_BIN}/rustc" --version 2>&1) (default); $("${CARGO_BIN}/cargo" fmt --version 2>&1); $("${CARGO_BIN}/cargo" clippy --version 2>&1)"
 echo "    - Go: $(go version 2>&1) (default)"
 echo "    - Tool cache: Node ${NODE_TC_LINES[*]}, Go 1.24/1.25/1.26 (+${#GO_EXTRA_PATCHES[@]} pinned patches), Temurin JDK 17/21 (${TOOLCACHE_PLATFORM})"
 echo "    - GitHub Actions runner: v${RUNNER_VERSION} (linux-${RUNNER_PLATFORM})"

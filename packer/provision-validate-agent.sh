@@ -101,6 +101,24 @@ echo "==> Validating .NET install dir"
 sudo -u ec2-user test -w /opt/dotnet || fail "/opt/dotnet not writable by ec2-user"
 echo "  OK: /opt/dotnet (ec2-user-writable)"
 
+echo "==> Validating Rust toolchain"
+CARGO_BIN=/home/ec2-user/.cargo/bin
+# Jobs only see the unit's PATH, so a toolchain missing from it is invisible to them.
+grep -qE "^Environment=PATH=.*:${CARGO_BIN}(:|$)" "$UNIT" \
+  || fail "$UNIT PATH does not include ${CARGO_BIN}"
+UNIT_PATH=$(sed -n 's/^Environment=PATH=//p' "$UNIT")
+as_job_user() { sudo -u ec2-user env HOME=/home/ec2-user PATH="$UNIT_PATH" "$@"; }
+for tool in rustup rustc cargo rustfmt; do
+  as_job_user "$tool" --version >/dev/null 2>&1 || fail "$tool does not run on the job PATH"
+done
+as_job_user cargo fmt --version >/dev/null || fail "cargo fmt does not run (rustfmt component missing)"
+as_job_user cargo clippy --version >/dev/null || fail "cargo clippy does not run (clippy component missing)"
+# Jobs run `cargo install` and `rustup toolchain install` as ec2-user.
+for d in /home/ec2-user/.cargo /home/ec2-user/.rustup; do
+  sudo -u ec2-user test -w "$d" || fail "$d not writable by ec2-user"
+done
+echo "  OK: $(as_job_user rustc --version), rustfmt, clippy"
+
 echo "==> Validating Python toolchain"
 case "$ARCH" in
   x86_64)  TOOLCACHE_PLATFORM="x64" ;;

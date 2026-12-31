@@ -62,6 +62,10 @@ The instance role needs `ecr:GetAuthorizationToken`, `ecr:DescribePullThroughCac
 
 Prefer floating tags so the next rebuild picks up updates on its own. The Playwright image is the exception: its tag is coupled to the `@playwright/test` version a consumer repo pins in its workflow (`container: mcr.microsoft.com/playwright:vX.Y.Z-noble`), and only an exact match is a cache hit. When a consumer upgrades Playwright, bump the pin here too — a stale pin degrades to a miss (the job re-pulls, as it did before the prebake), never a break.
 
+## Rust
+
+`provision-base.sh` installs Rust with rustup as `ec2-user`: the `stable` toolchain (minimal profile) plus the `rustfmt` and `clippy` components, in the default `~/.cargo` and `~/.rustup`. The `runs-fleet-agent` unit puts `/home/ec2-user/.cargo/bin` on the job PATH. `stable` floats, so each base rebuild bakes the newest release; a job that needs another toolchain (a `rust-toolchain.toml`, `dtolnay/rust-toolchain`) installs it through the baked rustup at job time.
+
 ## Go tool cache and exact-patch matching
 
 `actions/setup-go` reading a `go.mod` with a full `go 1.x.y` line resolves it as an *exact patch* spec, so a tool-cache entry for a different patch of the same minor line is not a hit and the job downloads the toolchain (~18s) despite the pre-bake. `provision-base.sh` therefore bakes the newest `GO_PATCHES_PER_LINE` patches of each supported line, so a Go patch released mid-AMI-cycle still hits. Raise that constant if upstream patch cadence starts outrunning your rebuild cadence; each extra patch costs one more toolchain download at bake time and its unpacked size on the AMI.
